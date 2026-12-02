@@ -119,7 +119,7 @@ Findings are annotated on the pull request's changed lines and uploaded to code 
 ```yaml
 repos:
   - repo: https://github.com/RaktimChandra/matra-lint
-    rev: v0.3.0
+    rev: 1c153e204af697a132fc3249d09b88521b2979ca  # 0.3.0
     hooks:
       - id: matra
 ```
