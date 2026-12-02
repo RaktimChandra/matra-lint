@@ -1,0 +1,7 @@
+- id: matra
+  name: matra (Indian-script text bugs)
+  description: Find code that breaks text written in Indian scripts.
+  entry: matra check
+  language: python
+  types_or: [python, javascript, jsx, ts, tsx, go, rust, java, kotlin]
+  args: [--min-confidence, medium]

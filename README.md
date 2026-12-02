@@ -4,7 +4,7 @@
 
 Most text code is written and tested in English. Run it on Hindi, Bengali, Tamil or any of India's scripts and it fails quietly: words fall apart, real names are rejected, and truncated text ends in half a syllable. The cause is almost always the same. Indian scripts write vowels as **combining marks** (matras) attached to consonants, and ASCII-minded code does not count those marks as letters.
 
-`matra` finds that code in JavaScript/TypeScript, Python, Go and Rust, shows the word it breaks, and gives the fix. `matra fuzz` then proves it by running your own functions on real words in 11 scripts.
+`matra` finds that code in JavaScript/TypeScript, Python, Go, Rust, Java and Kotlin, shows the word it breaks, and gives the fix. `matra fuzz` then proves it by running your own functions on real words in 11 scripts. Every claim a rule makes is measured by the test suite in the runtime it is about: Python, node, java, go and rustc.
 
 ```
 $ matra demo
@@ -31,11 +31,40 @@ pip install matra-lint
 matra check .                       # scan a project
 matra check src --min-confidence medium
 matra check . --format sarif > matra.sarif   # GitHub code scanning
+matra check . --format github      # annotations in a GitHub Actions log
 matra rules                         # every rule with its evidence
+matra explain MAT003                # one rule: evidence and the fix per language
 matra fuzz myapp.text:truncate --kind truncate
 ```
 
-`check` exits with 1 when it finds something, so it can gate CI. Silence a line with `# matra: ignore` or `// matra: ignore[MAT006]`, or a whole file (fixtures, test data) with `matra: ignore-file` in its first 10 lines.
+`check` exits with 1 when it finds something, 2 on a usage or settings error, so it can gate CI. Silence a line with `# matra: ignore` or `// matra: ignore[MAT006]`, or a whole file (fixtures, test data) with `matra: ignore-file` in its first 10 lines.
+
+### Settings
+
+In `pyproject.toml` (or the top level of `.matra.toml`), found from the scanned path upwards. Flags win over the file.
+
+```toml
+[tool.matra]
+min-confidence = "medium"
+ignore = ["MAT006"]
+exclude = ["tests/fixtures/**", "**/*_pb2.py"]
+baseline = "matra-baseline.json"
+```
+
+Unknown settings and rule ids are errors, not silent no-ops.
+
+### Adopting it on an existing codebase
+
+```
+matra check . --write-baseline matra-baseline.json   # record what is there today
+matra check . --baseline matra-baseline.json          # from now on, only new findings fail
+```
+
+Baseline entries are keyed by rule, file and the code on the line, not the line number, so editing elsewhere in a file does not resurface a known finding. A second copy of the same bad line is still reported.
+
+### Confidence
+
+Each finding has a confidence. A rule can report below its own level when the line does not look like it handles human text: `re.fullmatch(r"\w+", column)` or `[A-Za-z0-9_-]+` for a package name are ASCII by design, so they are `low`, while `re.findall(r"\w+", title)` stays `medium`. `--min-confidence medium` (the Action's default) shows only the findings worth reading first.
 
 ## Rules
 
@@ -50,9 +79,10 @@ Every rule's evidence is checked by the test suite against the real runtime, not
 | MAT005 ascii-only-name-pattern | all | medium | `[A-Za-z]` on a name, city or address | rejects `प्रिया` |
 | MAT006 truncation-splits-syllables | all | low | `title.slice(0, n)`, `text[:n]`, `&name[..n]` | `'क्षमा'[:2] == 'क्'`; in Rust a byte cut can panic |
 | MAT007 per-character-reversal | all | low | `s[::-1]`, `.split('').reverse()` | `'हिंदी'[::-1]` starts with an orphan vowel sign |
-| MAT008 alphanumeric-word-edge-drops-marks | rs | medium | `trim_matches(\|c\| !c.is_alphanumeric())`, `rfind(char::is_alphanumeric)` | `"தமிழ்"` trims to `"தமிழ"`: the pulli is not alphanumeric. Found real bugs in [clipy#986](https://github.com/clipy-recorder/clipy/issues/986) |
+| MAT008 alphanumeric-word-edge-drops-marks | Rust | medium | `trim_matches(\|c\| !c.is_alphanumeric())`, `rfind(...)`, `.rev().find(...)` | `"தமிழ்"` trims to `"தமிழ"`: the pulli is not alphanumeric |
+| MAT009 jvm-isletter-without-mark | Java, Kotlin | medium | `Character.isLetter`, `isLetterOrDigit()` with no mark check in the file | `Character.isLetter('ि')` is false |
 
-Rust's `\w` already includes marks, so MAT001 skips Rust.
+MAT001 also covers Java and Kotlin, where `\w` is ASCII-only unless the pattern uses `Pattern.UNICODE_CHARACTER_CLASS` or `(?U)`: `Pattern.compile("\\w+")` finds no word in `हिंदी`. Rust's `\w` already includes marks, so MAT001 skips Rust.
 
 ## Fuzz your own functions
 
@@ -71,19 +101,55 @@ Grapheme boundaries come from Unicode's own rules (UAX #29, including the conjun
 ## In CI
 
 ```yaml
-- uses: RaktimChandra/matra-lint@main
-  with:
-    min-confidence: medium   # findings also appear in the Security tab
+permissions:
+  contents: read
+  security-events: write   # for the Security tab
+steps:
+  - uses: actions/checkout@v4
+  - uses: RaktimChandra/matra-lint@main
+    with:
+      min-confidence: medium            # default
+      baseline: matra-baseline.json     # optional: fail only on new findings
+```
+
+Findings are annotated on the pull request's changed lines and uploaded to code scanning. Set `upload-sarif: "false"` to skip the upload, or `fail-on-findings: "false"` to report without failing.
+
+### pre-commit
+
+```yaml
+repos:
+  - repo: https://github.com/RaktimChandra/matra-lint
+    rev: v0.3.0
+    hooks:
+      - id: matra
 ```
 
 ## Found in the wild
 
+Bugs matra found, each reported with a failing test and a fix:
+
+- [Clipy #986](https://github.com/clipy-recorder/clipy/issues/986) (MAT008): the transcription dictionary cut the final pulli, nukta or virama off Tamil and Hindi words, so `தமிழ்` could not be added and learning saved the misspelling `முருகன`.
+- [Clipy #985](https://github.com/clipy-recorder/clipy/issues/985) (MAT006): moment captions were cut at a fixed UTF-16 index, ending Hindi narration on a dangling virama (`…रिकॉर्`).
+- [Clipy #987](https://github.com/clipy-recorder/clipy/issues/987): transcripts never broke at a danda (`।`), `؟` or `۔`.
+- [Clipy #982](https://github.com/clipy-recorder/clipy/issues/982): a transcript grouper split `कि` into two segments when the vowel sign arrived as its own token.
 - A hotel-booking app's `validate_name` used `^[A-Za-z]+...$`. `matra fuzz --kind validate` showed it rejected all 9 real names in 9 scripts (राकेश, முருகன், সৌরভ, ...).
-- [Clipy #982](https://github.com/clipy-recorder/clipy/issues/982): a transcript grouper used `char::is_alphanumeric`, which counts vowel signs as letters, so a lone `ि` token after a pause split `कि` into two segments.
+
+## Precision
+
+Measured by hand-labelling every `--min-confidence medium` finding on real code (December 2026). A finding counts as a true positive when the code would mishandle Indian-script text that reaches it.
+
+| Codebase | Files scanned | Findings | True positives | Time |
+| --- | ---: | ---: | ---: | ---: |
+| Clipy (Rust, TypeScript) | 399 | 12 | 12 | 0.3 s |
+| Frappe (Python, JavaScript) | 3,708 | 10 | 7 | 2.6 s |
+| indic_nlp_library, IndicTrans2 | 72 | 0 | — | 0.3 s |
+| **Total** | 4,179 | 22 | 19 (86%) | |
+
+The three false positives match IMAP flags and SQL keywords with `\w+`, and build an identifier with `isalnum()`. Each line that taught a heuristic is a regression test in `tests/test_rules.py`.
 
 ## Limits
 
-This is a line-based scanner, not a type checker. It cannot know whether a given `title[:40]` ever sees Indian-script text, which is why truncation and reversal are marked low confidence. Use `--min-confidence medium` for a quieter first run.
+This is a line-based scanner, not a type checker. It cannot know whether a given `title[:40]` ever sees Indian-script text, which is why truncation and reversal are marked low confidence. A pattern built across several lines or variables is not seen. The precision figures above come from one person labelling four codebases; treat them as an indication, not a guarantee.
 
 ## License
 

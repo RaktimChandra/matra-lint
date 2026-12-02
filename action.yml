@@ -1,5 +1,5 @@
 name: matra
-description: Find code that breaks text written in Indian scripts, and report it in GitHub code scanning.
+description: Find code that breaks text written in Indian scripts, annotate the pull request and report it in GitHub code scanning.
 branding:
   icon: type
   color: orange
@@ -10,8 +10,14 @@ inputs:
   min-confidence:
     description: low, medium or high.
     default: medium
+  baseline:
+    description: A baseline file from `matra check --write-baseline`; only findings not in it are reported.
+    default: ""
   upload-sarif:
     description: Upload results to GitHub code scanning (needs security-events write).
+    default: "true"
+  fail-on-findings:
+    description: Fail the step when there are (new) findings.
     default: "true"
 runs:
   using: composite
@@ -20,13 +26,24 @@ runs:
       with:
         python-version: "3.12"
     - shell: bash
-      run: pip install "${{ github.action_path }}"
+      run: pip install --quiet "${{ github.action_path }}"
     - shell: bash
-      run: matra check "${{ inputs.path }}" --min-confidence "${{ inputs.min-confidence }}" --format sarif --exit-zero > matra.sarif
+      env:
+        MATRA_PATH: ${{ inputs.path }}
+        MATRA_MIN: ${{ inputs.min-confidence }}
+        MATRA_BASELINE: ${{ inputs.baseline }}
+        MATRA_SARIF: ${{ inputs.upload-sarif }}
+        MATRA_FAIL: ${{ inputs.fail-on-findings }}
+      run: |
+        args=(check "$MATRA_PATH" --min-confidence "$MATRA_MIN")
+        if [ -n "$MATRA_BASELINE" ]; then args+=(--baseline "$MATRA_BASELINE"); fi
+        if [ "$MATRA_SARIF" = "true" ]; then matra "${args[@]}" --format sarif --exit-zero > matra.sarif; fi
+        status=0
+        matra "${args[@]}" --format github || status=$?
+        if [ "$status" -eq 2 ]; then exit 2; fi
+        if [ "$MATRA_FAIL" = "true" ]; then exit "$status"; fi
     - if: inputs.upload-sarif == 'true'
       uses: github/codeql-action/upload-sarif@v3
       with:
         sarif_file: matra.sarif
         category: matra
-    - shell: bash
-      run: matra check "${{ inputs.path }}" --min-confidence "${{ inputs.min-confidence }}"

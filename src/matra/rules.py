@@ -3,7 +3,7 @@
 The rules. Each one is a pattern of code that breaks text written in Indian
 scripts, with the evidence that it does (measured, not assumed) and the fix.
 
-Languages: js (JavaScript and TypeScript), py, go, rs.
+Languages: js (JavaScript and TypeScript), py, go, rs, java (Java and Kotlin).
 """
 
 from __future__ import annotations
@@ -30,9 +30,35 @@ class Rule:
     #: The finding is kept only when the matched line also matches this.
     only_if_line: re.Pattern[str] | None = None
     tags: tuple[str, ...] = field(default=())
+    #: Per-language replacements for `pattern` and `unless_in_file`, for
+    #: languages whose syntax or defaults differ (a Java regex is a string).
+    lang_pattern: dict[str, re.Pattern[str]] = field(default_factory=dict)
+    lang_unless_in_file: dict[str, re.Pattern[str]] = field(default_factory=dict)
+    #: A second pattern that only counts when `context` matches the line or the
+    #: line before it (for chains split over lines, like `.rev()` then `.find(`).
+    pattern_in_context: re.Pattern[str] | None = None
+    context: re.Pattern[str] | None = None
+    #: A finding on a line that matches `downgrade_if`, or does not match
+    #: `downgrade_unless`, is reported at low confidence instead: the pattern
+    #: is right but the line does not look like it handles human text.
+    downgrade_if: re.Pattern[str] | None = None
+    downgrade_unless: re.Pattern[str] | None = None
+
+    def confidence_on(self, line: str) -> str:
+        if self.downgrade_if is not None and self.downgrade_if.search(line):
+            return "low"
+        if self.downgrade_unless is not None and not self.downgrade_unless.search(line):
+            return "low"
+        return self.confidence
+
+    def pattern_for(self, language: str) -> re.Pattern[str]:
+        return self.lang_pattern.get(language, self.pattern)
+
+    def unless_in_file_for(self, language: str) -> re.Pattern[str] | None:
+        return self.lang_unless_in_file.get(language, self.unless_in_file)
 
 
-ALL = frozenset({"js", "py", "go", "rs"})
+ALL = frozenset({"js", "py", "go", "rs", "java"})
 
 # A generic word pattern (one that splits or matches human words, not a fixed
 # token): \w+ or \W+ or \w*, a class of \w with ' or -, or \b next to \w.
@@ -44,6 +70,8 @@ _GENERIC_WORD = (
     r"|" + _W + r"w[+*]?" + _W + r"b)"
 )
 
+_RS_ALNUM_CLOSURE = r"(?:\|[^|]*\|\s*!?\s*\w+\.is_alpha(?:numeric|betic)\(\)|char::is_alpha(?:numeric|betic)\b)"
+
 TEXTY = (
     r"(?:name|title|text|label|caption|summary|snippet|desc|description|message|msg|"
     r"comment|bio|address|city|content|body|preview|subject|headline|query|search)"
@@ -53,7 +81,7 @@ RULES: list[Rule] = [
     Rule(
         id="MAT001",
         name="ascii-word-class",
-        languages=frozenset({"js", "py", "go"}),
+        languages=frozenset({"js", "py", "go", "java"}),
         pattern=re.compile(
             r"(?:/[^/\n]*" + _GENERIC_WORD + r"[^/\n]*/[a-z]*"  # JS regex literal
             r"|(?:RegExp|re\.\w+|regexp\.\w+|regex\.\w+)\s*\([^)\n]*" + _GENERIC_WORD + r")"
@@ -70,7 +98,30 @@ RULES: list[Rule] = [
             "py": r"Use the `regex` module with [\p{L}\p{M}\p{N}_]+ (and lookarounds instead of \b).",
             "js": r"Use /[\p{L}\p{M}\p{N}_]+/u, and (?<![\p{L}\p{M}\p{N}_]) instead of \b.",
             "go": r"Use [\p{L}\p{M}\p{N}_]+ instead of \w (RE2 supports \p classes).",
+            "java": r"Compile with Pattern.UNICODE_CHARACTER_CLASS (or start the pattern with (?U), which also works in Kotlin).",
         },
+        # Java and Kotlin patterns are string literals passed to the regex API;
+        # \w is ASCII-only unless UNICODE_CHARACTER_CLASS or (?U) is used.
+        lang_pattern={
+            "java": re.compile(
+                r"(?:Pattern\.(?:compile|matches)|\.(?:matches|split|replaceAll|replaceFirst)|\bRegex|\.toRegex)\s*\(?\s*"
+                r'(?:"[^"\n]*' + _GENERIC_WORD + r'|"""[^\n]*' + _GENERIC_WORD + r")"
+                r'|"[^"\n]*' + _GENERIC_WORD + r'[^"\n]*"\s*\.toRegex\('
+            ),
+        },
+        lang_unless_in_file={"java": re.compile(r"UNICODE_CHARACTER_CLASS|\(\?[a-zA-Z]*U")},
+        # Most \w in real code matches identifiers (field names, SQL columns,
+        # template placeholders), which are ASCII by design. Medium only when
+        # the line is about words or human text; low otherwise.
+        downgrade_unless=re.compile(r"(?i)" + TEXTY + r"|word|token|tokeni[sz]|keyword|sentence|search|initial|(?<!\\)\b(?:txt|str|s)\b"),
+        downgrade_if=re.compile(
+            r"(?i)field|column|\btab\b|table|identifier|selector|attr|class|route|url|path|"
+            r"placeholder|template|sql|matchBefore|validFor|\bcode\b|%\\?\(|\\\{|"
+            r"litellm|exception|error|\bcss\b|\bpx\b|\baction\b|propert|context\.|flag|"
+            r"toUpperCase|toLocaleUpperCase|capitali[sz]e|title\(\)|"
+            # a dotted name: \w+\.\w+, litellm\.\w+
+            r"\\\.\(?\[?\\{1,2}w|\\{1,2}w[+*]?\)?\\\.|\bfunction\b"
+        ),
         tags=("regex",),
     ),
     Rule(
@@ -92,6 +143,7 @@ RULES: list[Rule] = [
         languages=frozenset({"py"}),
         pattern=re.compile(r"\.(?:isalpha|isalnum)\(\)"),
         only_if_line=re.compile(r"(?i)" + TEXTY + r"|word|input|token|value|surname|\bs\b|\btext\b"),
+        downgrade_if=re.compile(r"(?i)field|ident|extension|module|\bkey|\bvar|slug|class_?name|file_?name"),
         confidence="high",
         message="str.isalpha() and str.isalnum() are False for every word with a vowel sign, so validation rejects names written in Indian scripts.",
         evidence="'हिंदी'.isalpha(), 'தமிழ்'.isalpha(), 'বাংলা'.isalpha() and 'ਪੰਜਾਬੀ'.isalpha() are all False.",
@@ -117,6 +169,14 @@ RULES: list[Rule] = [
         pattern=re.compile(r"\[\^?(?:A-Za-z|a-zA-Z)[^\]\n]*\]"),
         only_if_line=re.compile(r"(?i)(?:first|last|full|user|display|person|customer)?_?name|city|address|state"),
         unless_line=re.compile(r"(?i)secret|token|key|hash|hex|uuid|slug|env|header|var_?name|file_?name|class_?name|tag_?name"),
+        # Classes with digits ([A-Za-z0-9_-]) validate identifiers (site, package,
+        # variable names), which are ASCII by design; low unless they also
+        # admit accented letters, which shows the author meant human names.
+        downgrade_if=re.compile(
+            r"\[[^\]\n]*0-9(?![^\]\n]*(?:\\u00|\\x[cC]0|À))"
+            r"|(?i:(?:site|icon|package|variable|module|host|app|table|column|doctype|field)_?name|\bcall_id\b|spdx|\bcode\b)"
+            r"|_\$|\\w\$"  # $ in the class: a JavaScript identifier
+        ),
         confidence="medium",
         message="An [A-Za-z] pattern on a name or place field rejects every name written in an Indian script.",
         evidence="/^[a-zA-Z ]+$/.test('प्रिया') is false.",
@@ -132,6 +192,7 @@ RULES: list[Rule] = [
             r"\.(?:slice|substring|substr)\(\s*0\s*,"  # js
             r"|\[\s*:\s*[\w.]+\s*\]"  # py / go
             r"|\[\s*\.\.\s*[\w.]+\s*\]"  # rs
+            r"|\.take\(\s*[\w.]+\s*\)"  # kotlin
             r")"
         ),
         confidence="low",
@@ -142,6 +203,7 @@ RULES: list[Rule] = [
             "js": "Cut at grapheme clusters: [...new Intl.Segmenter().segment(s)].slice(0, n).map(x => x.segment).join('').",
             "go": "Cut at grapheme clusters (github.com/rivo/uniseg), never with s[:n] on a string.",
             "rs": "Cut at grapheme clusters with unicode-segmentation: s.graphemes(true).take(n).collect::<String>().",
+            "java": "Cut at grapheme clusters with java.text.BreakIterator.getCharacterInstance() (ICU4J's is more current).",
         },
         tags=("truncation",),
     ),
@@ -154,6 +216,8 @@ RULES: list[Rule] = [
             r"|\[\.\.\.\w+\]\.reverse\(\)"
             r"|(?i:\b\w*" + TEXTY + r"\w*|\bword\w*|\bs\b|\bstring\w*)\[\s*::\s*-1\s*\]"
             r"|\.chars\(\)\s*\.rev\(\)"
+            r"|StringBuilder\([^)\n]*\)\s*\.reverse\(\)"  # java: reverses code points
+            r"|(?i:\b\w*" + TEXTY + r"\w*|\bword\w*)\.reversed\(\)"  # kotlin
         ),
         confidence="low",
         message="Reversing code points moves vowel signs onto the wrong consonant.",
@@ -165,16 +229,31 @@ RULES: list[Rule] = [
         id="MAT008",
         name="alphanumeric-word-edge-drops-marks",
         languages=frozenset({"rs"}),
+        # A word cannot start with a mark, so a forward find of its first letter
+        # is safe; finding its end (rfind, trim, split, or .rev() then find) is not.
         pattern=re.compile(
-            r"(?:trim(?:_start|_end)?_matches|r?find|split|r?position)\(\s*"
-            r"(?:\|[^|]*\|\s*!?\s*\w+\.is_alpha(?:numeric|betic)\(\)|char::is_alpha(?:numeric|betic)\b)"
+            r"(?:trim(?:_end)?_matches|rfind|split|rposition)\(\s*" + _RS_ALNUM_CLOSURE
         ),
+        pattern_in_context=re.compile(r"(?:find|position)\(\s*" + _RS_ALNUM_CLOSURE),
+        context=re.compile(r"\.rev\(\)"),
         confidence="medium",
         message="char::is_alphanumeric is false for viramas, nuktas, the Tamil pulli and decomposed accents; using it to find a word's edges cuts the word's last mark off.",
         evidence="'\u0BCD'.is_alphanumeric() is false, so \"தமிழ்\".trim_matches(|c: char| !c.is_alphanumeric()) == \"தமிழ\".",
         fix={"rs": "Count marks as word characters: c.is_alphanumeric() || is_mark(c) (General_Category M, e.g. from a range table or regex \\p{M})."},
         unless_in_file=re.compile(r"is_mark|is_word_char|\\p\{M\}|unicode_segmentation|GraphemeCat"),
         tags=("tokenize",),
+    ),
+    Rule(
+        id="MAT009",
+        name="jvm-isletter-without-mark",
+        languages=frozenset({"java"}),
+        pattern=re.compile(r"Character\.isLetter(?:OrDigit)?\b|\.isLetter(?:OrDigit)?\(\)|::isLetter(?:OrDigit)?\b"),
+        confidence="medium",
+        message="Character.isLetter is false for vowel signs and viramas, so a word split or validated with it breaks Indian-script words.",
+        evidence="Java: Character.isLetter('\u093F') (the vowel sign ि) and Character.isLetterOrDigit('\u094D') (the virama) are both false.",
+        fix={"java": "Count marks as part of a word: Character.isLetter(c) || Character.getType(c) == Character.NON_SPACING_MARK || ... == Character.COMBINING_SPACING_MARK (Kotlin: c.category in setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK))."},
+        unless_in_file=re.compile(r"NON_SPACING_MARK|COMBINING_SPACING_MARK|ENCLOSING_MARK|\\p\{M|isMark"),
+        tags=("validation", "tokenize"),
     ),
 ]
 

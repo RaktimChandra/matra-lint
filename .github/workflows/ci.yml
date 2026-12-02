@@ -2,10 +2,13 @@ name: ci
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.10", "3.12", "3.13"]
     steps:
@@ -17,4 +20,38 @@ jobs:
       - run: pytest -q
       - run: matra demo
       # Matra scans itself: its own code must be clean at medium confidence.
-      - run: matra check src --min-confidence medium
+      - run: matra check .
+
+  evidence:
+    # Every rule's evidence, measured in node, java, go and rustc.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: rustc --version
+      - run: pip install -e '.[test]'
+      - run: pytest -q tests/test_evidence_runtimes.py
+        env:
+          MATRA_REQUIRE_RUNTIMES: "1"
+
+  action:
+    # The composite action, run on this repository's own fixtures-free source.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          path: src
+          upload-sarif: "false"

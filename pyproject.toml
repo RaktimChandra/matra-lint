@@ -4,24 +4,30 @@ build-backend = "hatchling.build"
 
 [project]
 name = "matra-lint"
-version = "0.2.0"
+version = "0.3.0"
 description = "Find code that breaks text written in Indian scripts: shattered words, rejected names, split syllables."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 authors = [{ name = "Raktim Chandra", email = "raktimchandra26@gmail.com" }]
-keywords = ["unicode", "indic", "hindi", "i18n", "linter", "devanagari", "tamil", "bengali", "grapheme", "sarif"]
+keywords = ["unicode", "indic", "hindi", "i18n", "linter", "devanagari", "tamil", "bengali", "grapheme", "sarif", "pre-commit", "java", "kotlin", "rust"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Topic :: Software Development :: Quality Assurance",
   "Topic :: Text Processing :: Linguistic",
+  "Environment :: Console",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Natural Language :: Hindi",
   "Natural Language :: Bengali",
   "Natural Language :: Tamil",
   "Natural Language :: Telugu",
 ]
-dependencies = ["regex>=2023.0"]
+dependencies = ["regex>=2023.0", "tomli>=1.1; python_version < '3.11'"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
@@ -31,6 +37,13 @@ matra = "matra.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/RaktimChandra/matra-lint"
+Changelog = "https://github.com/RaktimChandra/matra-lint/blob/main/CHANGELOG.md"
+Issues = "https://github.com/RaktimChandra/matra-lint/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/matra"]
+
+# matra scans itself. The tests hold the bad patterns on purpose.
+[tool.matra]
+min-confidence = "medium"
+exclude = ["tests/**"]

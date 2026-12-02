@@ -30,6 +30,16 @@ CASES = [
     ("MAT008", "rs", "let core = word.trim_matches(|c: char| !c.is_alphanumeric());", "let ok = word.chars().any(char::is_alphanumeric);"),
     ("MAT008", "rs", "let end = raw.rfind(|c: char| c.is_alphanumeric());", "let end = raw.rfind(' ');"),
     ("MAT008", "rs", "text.split(|c: char| !c.is_alphanumeric())", "text.split_whitespace()"),
+    ("MAT001", "java", r'Pattern p = Pattern.compile("\\w+");', r'Pattern p = Pattern.compile("[\\p{L}\\p{M}\\p{N}_]+");'),
+    ("MAT001", "java", r'val words = text.split(Regex("""\W+"""))', r'val parts = path.split("/")'),
+    ("MAT001", "java", r'val r = "\\w+".toRegex()', r'val r = "[0-9]+".toRegex()'),
+    ("MAT005", "java", 'if (!firstName.matches("[a-zA-Z ]+")) throw e;', 'if (!pin.matches("[0-9]{6}")) throw e;'),
+    ("MAT006", "java", "String s = title.substring(0, 40);", "String s = items.subList(0, 4);"),
+    ("MAT006", "java", "val short = title.take(40)", "val firstTwo = items.take(2)"),
+    ("MAT007", "java", "String r = new StringBuilder(name).reverse().toString();", "Collections.reverse(list);"),
+    ("MAT007", "java", "val r = name.reversed()", "val r = items.reversed()"),
+    ("MAT009", "java", "boolean ok = Character.isLetter(c);", "boolean ok = Character.isDigit(c);"),
+    ("MAT009", "java", "val ok = name.all { it.isLetter() }", "val ok = pin.all { it.isDigit() }"),
 ]
 
 
@@ -123,3 +133,62 @@ def test_list_reversal_and_key_patterns_are_not_flagged():
 
 def test_ignore_file_directive():
     assert ids("# matra: ignore-file\nok = name.isalpha()\n", "py") == []
+
+
+def test_java_unicode_flag_and_mark_checks_silence_the_jvm_rules():
+    assert "MAT001" not in ids('Pattern p = Pattern.compile("\\\\w+", Pattern.UNICODE_CHARACTER_CLASS);', "java")
+    assert "MAT001" not in ids('val r = Regex("(?U)\\\\w+")', "java")
+    ok = "boolean ok = Character.isLetter(c) || Character.getType(c) == Character.NON_SPACING_MARK;"
+    assert "MAT009" not in ids(ok, "java")
+
+
+def test_mat008_flags_the_end_of_a_word_not_its_start():
+    assert "MAT008" not in ids("let start = raw.find(|c: char| c.is_alphanumeric()).unwrap_or(0);", "rs")
+    assert "MAT008" not in ids("if let Some(first) = name.chars().find(|c| c.is_alphabetic()) {", "rs")
+    chain = "let end = token\n    .char_indices()\n    .rev()\n    .find(|(_, c)| c.is_alphanumeric())\n"
+    assert ids(chain, "rs") == ["MAT008"]
+    assert "MAT008" in ids("let end = raw.rfind(|c: char| c.is_alphanumeric());", "rs")
+
+
+def confidences(code: str, lang: str) -> dict[str, str]:
+    return {f.rule.id: f.confidence for f in scan_text(code, "x", lang)}
+
+
+# Real lines (from frappe and clipy) that use the pattern on identifiers, not
+# human text: still reported, but at low confidence so `--min-confidence
+# medium` (the Action's default) stays quiet.
+IDENTIFIER_LINES = [
+    ("js", r"const marker = /#\[tauri::command\][^\n]*\n\s*(fn\s+(\w+))/g;", "MAT001"),
+    ("py", r'_LITELLM_WRAPPING = re.compile(r"^litellm\.(\w+):\s*")', "MAT001"),
+    ("py", r'if not re.fullmatch(r"\w+", column):', "MAT001"),
+    ("js", r"validFor: /^\w*$/,", "MAT001"),
+    ("js", r"const matches = text.match(/([\w]+(?:\.[\w]+)*)\.$/)", "MAT001"),
+    ("py", r'SITE_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9._-]+$")', "MAT005"),
+    ("js", r"return /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name)", "MAT005"),
+    ("py", 'ok = potential_parent_fieldname.replace("_", "").isalnum()', "MAT003"),
+]
+
+
+@pytest.mark.parametrize("lang,code,rule", IDENTIFIER_LINES)
+def test_identifier_patterns_are_low_confidence(lang, code, rule):
+    assert confidences(code, lang).get(rule) == "low"
+
+
+# Real lines that do handle human text keep their confidence.
+TEXT_LINES = [
+    ("py", r'word_regex = re.compile(r"\w+")', "MAT001", "medium"),
+    ("py", r'title_tokens = set(re.findall(r"\w+", original_title))', "MAT001", "medium"),
+    ("py", r"EMAIL_NAME_PATTERN = re.compile(r\"[^A-Za-z0-9À-ɏ\/\_\' ]+\")", "MAT005", "medium"),
+    ("py", "if len(word) > 2 and word.isalpha():", "MAT003", "high"),
+]
+
+
+@pytest.mark.parametrize("lang,code,rule,level", TEXT_LINES)
+def test_text_patterns_keep_their_confidence(lang, code, rule, level):
+    assert confidences(code, lang).get(rule) == level
+
+
+def test_min_confidence_filters_downgraded_findings(tmp_path):
+    (tmp_path / "a.py").write_text('ok = re.fullmatch(r"\\w+", column)\nwords = re.findall(r"\\w+", text)\n', encoding="utf-8")
+    assert [f.line for f in scan([tmp_path], min_confidence="medium")] == [2]
+    assert [f.line for f in scan([tmp_path])] == [1, 2]
