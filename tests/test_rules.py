@@ -27,6 +27,9 @@ CASES = [
     ("MAT006", "rs", "let s = &name[..max_len];", "let s = &bytes[..max_len];"),
     ("MAT007", "py", "mirrored = word[::-1]", "mirrored = list(reversed(items))"),
     ("MAT007", "js", "const r = s.split('').reverse().join('');", "const r = arr.reverse();"),
+    ("MAT008", "rs", "let core = word.trim_matches(|c: char| !c.is_alphanumeric());", "let ok = word.chars().any(char::is_alphanumeric);"),
+    ("MAT008", "rs", "let end = raw.rfind(|c: char| c.is_alphanumeric());", "let end = raw.rfind(' ');"),
+    ("MAT008", "rs", "text.split(|c: char| !c.is_alphanumeric())", "text.split_whitespace()"),
 ]
 
 

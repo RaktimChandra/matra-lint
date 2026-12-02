@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "matra-lint"
-version = "0.1.0"
+version = "0.2.0"
 description = "Find code that breaks text written in Indian scripts: shattered words, rejected names, split syllables."
 readme = "README.md"
 license = "MIT"

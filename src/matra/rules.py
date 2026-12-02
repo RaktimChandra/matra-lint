@@ -161,6 +161,21 @@ RULES: list[Rule] = [
         fix={lang: "Reverse grapheme clusters, not code points." for lang in ALL},
         tags=("transform",),
     ),
+    Rule(
+        id="MAT008",
+        name="alphanumeric-word-edge-drops-marks",
+        languages=frozenset({"rs"}),
+        pattern=re.compile(
+            r"(?:trim(?:_start|_end)?_matches|r?find|split|r?position)\(\s*"
+            r"(?:\|[^|]*\|\s*!?\s*\w+\.is_alpha(?:numeric|betic)\(\)|char::is_alpha(?:numeric|betic)\b)"
+        ),
+        confidence="medium",
+        message="char::is_alphanumeric is false for viramas, nuktas, the Tamil pulli and decomposed accents; using it to find a word's edges cuts the word's last mark off.",
+        evidence="'\u0BCD'.is_alphanumeric() is false, so \"தமிழ்\".trim_matches(|c: char| !c.is_alphanumeric()) == \"தமிழ\".",
+        fix={"rs": "Count marks as word characters: c.is_alphanumeric() || is_mark(c) (General_Category M, e.g. from a range table or regex \\p{M})."},
+        unless_in_file=re.compile(r"is_mark|is_word_char|\\p\{M\}|unicode_segmentation|GraphemeCat"),
+        tags=("tokenize",),
+    ),
 ]
 
 BY_ID = {rule.id: rule for rule in RULES}

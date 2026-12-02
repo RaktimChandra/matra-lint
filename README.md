@@ -50,6 +50,7 @@ Every rule's evidence is checked by the test suite against the real runtime, not
 | MAT005 ascii-only-name-pattern | all | medium | `[A-Za-z]` on a name, city or address | rejects `प्रिया` |
 | MAT006 truncation-splits-syllables | all | low | `title.slice(0, n)`, `text[:n]`, `&name[..n]` | `'क्षमा'[:2] == 'क्'`; in Rust a byte cut can panic |
 | MAT007 per-character-reversal | all | low | `s[::-1]`, `.split('').reverse()` | `'हिंदी'[::-1]` starts with an orphan vowel sign |
+| MAT008 alphanumeric-word-edge-drops-marks | rs | medium | `trim_matches(\|c\| !c.is_alphanumeric())`, `rfind(char::is_alphanumeric)` | `"தமிழ்"` trims to `"தமிழ"`: the pulli is not alphanumeric. Found real bugs in [clipy#986](https://github.com/clipy-recorder/clipy/issues/986) |
 
 Rust's `\w` already includes marks, so MAT001 skips Rust.
 
