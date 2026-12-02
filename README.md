@@ -22,7 +22,7 @@ None of these is exotic. `'हिंदी'.isalpha()` is `False`, and so is `is
 ## Install
 
 ```
-pip install git+https://github.com/RaktimChandra/matra-lint
+pip install matra-lint
 ```
 
 ## Use
