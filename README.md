@@ -126,12 +126,12 @@ repos:
 
 ## Found in the wild
 
-Bugs matra found, each reported with a failing test and a fix:
+Bugs found with matra or while building its rules, each reported with a failing test and a fix. The rule that now catches each one is in brackets.
 
-- [Clipy #986](https://github.com/clipy-recorder/clipy/issues/986) (MAT008): the transcription dictionary cut the final pulli, nukta or virama off Tamil and Hindi words, so `தமிழ்` could not be added and learning saved the misspelling `முருகன`.
+- [Clipy #986](https://github.com/clipy-recorder/clipy/issues/986) (MAT008, written from this bug): the transcription dictionary cut the final pulli, nukta or virama off Tamil and Hindi words, so `தமிழ்` could not be added and learning saved the misspelling `முருகன`.
 - [Clipy #985](https://github.com/clipy-recorder/clipy/issues/985) (MAT006): moment captions were cut at a fixed UTF-16 index, ending Hindi narration on a dangling virama (`…रिकॉर्`).
-- [Clipy #987](https://github.com/clipy-recorder/clipy/issues/987): transcripts never broke at a danda (`।`), `؟` or `۔`.
-- [Clipy #982](https://github.com/clipy-recorder/clipy/issues/982): a transcript grouper split `कि` into two segments when the vowel sign arrived as its own token.
+- [Clipy #987](https://github.com/clipy-recorder/clipy/issues/987) (no rule; found by reading the sentence-end code): transcripts never broke at a danda (`।`), `؟` or `۔`.
+- [Clipy #982](https://github.com/clipy-recorder/clipy/issues/982) (no rule; found by differential fuzzing of the TypeScript and Rust ports): a transcript grouper split `कि` into two segments when the vowel sign arrived as its own token.
 - A hotel-booking app's `validate_name` used `^[A-Za-z]+...$`. `matra fuzz --kind validate` showed it rejected all 9 real names in 9 scripts (राकेश, முருகன், সৌরভ, ...).
 
 ## Precision

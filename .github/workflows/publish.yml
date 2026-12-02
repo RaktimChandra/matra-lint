@@ -40,3 +40,6 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # A release tag re-runs this after a manual publish of the same version.
+          skip-existing: true
