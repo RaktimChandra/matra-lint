@@ -35,7 +35,7 @@ matra rules                         # every rule with its evidence
 matra fuzz myapp.text:truncate --kind truncate
 ```
 
-`check` exits with 1 when it finds something, so it can gate CI. Silence a line with `# matra: ignore` or `// matra: ignore[MAT006]`.
+`check` exits with 1 when it finds something, so it can gate CI. Silence a line with `# matra: ignore` or `// matra: ignore[MAT006]`, or a whole file (fixtures, test data) with `matra: ignore-file` in its first 10 lines.
 
 ## Rules
 

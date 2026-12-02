@@ -77,6 +77,9 @@ def _ignored(line: str, rule_id: str) -> bool:
 
 
 def scan_text(text: str, path: str, language: str, rules: list[Rule] | None = None) -> list[Finding]:
+    # `matra: ignore-file` in the first 10 lines skips the file (fixtures, rule data).
+    if any("matra: ignore-file" in line for line in text.splitlines()[:10]):
+        return []
     rules = [r for r in (rules or RULES) if language in r.languages]
     rules = [r for r in rules if r.unless_in_file is None or not r.unless_in_file.search(text)]
     findings: list[Finding] = []

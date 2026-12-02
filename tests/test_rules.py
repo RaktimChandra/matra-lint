@@ -116,3 +116,7 @@ def test_list_reversal_and_key_patterns_are_not_flagged():
     assert "MAT007" not in ids("for i, o in enumerate(ops[::-1]):", "py")
     assert "MAT007" in ids("backwards = title[::-1]", "py")
     assert "MAT005" not in ids("const SECRET_KEY_FRAGMENT = `[A-Za-z0-9_-]*(?:${SECRET_KEY_NAMES})`;", "js")
+
+
+def test_ignore_file_directive():
+    assert ids("# matra: ignore-file\nok = name.isalpha()\n", "py") == []

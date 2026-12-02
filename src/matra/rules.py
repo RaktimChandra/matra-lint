@@ -1,4 +1,6 @@
-"""The rules. Each one is a pattern of code that breaks text written in Indian
+"""matra: ignore-file (this file holds the bad patterns as examples)
+
+The rules. Each one is a pattern of code that breaks text written in Indian
 scripts, with the evidence that it does (measured, not assumed) and the fix.
 
 Languages: js (JavaScript and TypeScript), py, go, rs.

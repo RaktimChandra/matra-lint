@@ -89,9 +89,9 @@ def cmd_rules(_args) -> int:
 def cmd_demo(_args) -> int:
     word, name = "हिंदी", "प्रिया"
     rows = [
-        ("re.findall(r'\\w+', 'हिंदी')", re.findall(r"\w+", word)),
-        ("'हिंदी'.isalpha()", word.isalpha()),
-        ("re.fullmatch(r'[A-Za-z ]+', 'प्रिया')", re.fullmatch(r"[A-Za-z ]+", name)),
+        ("re.findall(r'\\w+', 'हिंदी')", re.findall(r"\w+", word)),  # matra: ignore
+        ("'हिंदी'.isalpha()", word.isalpha()),  # matra: ignore
+        ("re.fullmatch(r'[A-Za-z ]+', 'प्रिया')", re.fullmatch(r"[A-Za-z ]+", name)),  # matra: ignore
         ("'क्षमा'[:2]", "क्षमा"[:2]),
         ("'हिंदी'[::-1]", word[::-1]),
     ]
