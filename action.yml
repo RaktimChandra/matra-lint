@@ -1,0 +1,32 @@
+name: matra
+description: Find code that breaks text written in Indian scripts, and report it in GitHub code scanning.
+branding:
+  icon: type
+  color: orange
+inputs:
+  path:
+    description: Directory to scan.
+    default: "."
+  min-confidence:
+    description: low, medium or high.
+    default: medium
+  upload-sarif:
+    description: Upload results to GitHub code scanning (needs security-events write).
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: pip install "${{ github.action_path }}"
+    - shell: bash
+      run: matra check "${{ inputs.path }}" --min-confidence "${{ inputs.min-confidence }}" --format sarif --exit-zero > matra.sarif
+    - if: inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: matra.sarif
+        category: matra
+    - shell: bash
+      run: matra check "${{ inputs.path }}" --min-confidence "${{ inputs.min-confidence }}"

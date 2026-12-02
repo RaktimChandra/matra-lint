@@ -1,0 +1,158 @@
+"""matra: find code that breaks text written in Indian scripts.
+
+    matra check [PATH ...] [--format text|json|sarif] [--select MAT003,...]
+                [--ignore ...] [--min-confidence low|medium|high] [--exit-zero]
+    matra rules
+    matra demo          # see the failures happen, live, in this Python
+    matra fuzz MODULE:FUNCTION --kind truncate|tokenize|validate
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import re
+import sys
+from collections import Counter
+
+from . import __version__
+from .rules import BY_ID, RULES
+from .scanner import scan
+
+RULES_URL = "https://github.com/RaktimChandra/matra-lint#rules"
+
+
+def _csv(value: str | None) -> set[str]:
+    return {v.strip().upper() for v in (value or "").split(",") if v.strip()}
+
+
+def _sarif(findings) -> dict:
+    used = sorted({f.rule.id for f in findings})
+    level = {"high": "error", "medium": "warning", "low": "note"}
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "matra", "version": __version__, "informationUri": RULES_URL,
+                "rules": [{
+                    "id": BY_ID[i].id, "name": BY_ID[i].name,
+                    "shortDescription": {"text": BY_ID[i].message},
+                    "fullDescription": {"text": f"{BY_ID[i].message} Evidence: {BY_ID[i].evidence}"},
+                    "help": {"text": " ".join(f"{k}: {v}" for k, v in BY_ID[i].fix.items())},
+                    "defaultConfiguration": {"level": level[BY_ID[i].confidence]},
+                } for i in used],
+            }},
+            "results": [{
+                "ruleId": f.rule.id,
+                "level": level[f.rule.confidence],
+                "message": {"text": f"{f.rule.message} Fix: {f.fix}"},
+                "locations": [{"physicalLocation": {
+                    "artifactLocation": {"uri": f.path.replace("\\", "/").lstrip("./")},
+                    "region": {"startLine": f.line, "startColumn": f.column},
+                }}],
+            } for f in findings],
+        }],
+    }
+
+
+def cmd_check(args) -> int:
+    findings = scan(args.paths or ["."], _csv(args.select), _csv(args.ignore), args.min_confidence)
+    if args.format == "json":
+        print(json.dumps([{
+            "rule": f.rule.id, "name": f.rule.name, "confidence": f.rule.confidence,
+            "path": f.path, "line": f.line, "column": f.column, "code": f.snippet,
+            "message": f.rule.message, "evidence": f.rule.evidence, "fix": f.fix,
+        } for f in findings], ensure_ascii=False, indent=2))
+    elif args.format == "sarif":
+        print(json.dumps(_sarif(findings), ensure_ascii=False, indent=2))
+    else:
+        for f in findings:
+            print(f"{f.path}:{f.line}:{f.column}: {f.rule.id} [{f.rule.confidence}] {f.rule.message}")
+            print(f"    {f.snippet}")
+            print(f"    fix: {f.fix}")
+        counts = Counter(f.rule.id for f in findings)
+        summary = ", ".join(f"{k} x{v}" for k, v in sorted(counts.items())) or "none"
+        print(f"\n{len(findings)} finding(s): {summary}", file=sys.stderr)
+    return 0 if args.exit_zero or not findings else 1
+
+
+def cmd_rules(_args) -> int:
+    for r in RULES:
+        print(f"{r.id}  {r.name}  [{r.confidence}]  ({', '.join(sorted(r.languages))})")
+        print(f"    {r.message}")
+        print(f"    evidence: {r.evidence}\n")
+    return 0
+
+
+def cmd_demo(_args) -> int:
+    word, name = "हिंदी", "प्रिया"
+    rows = [
+        ("re.findall(r'\\w+', 'हिंदी')", re.findall(r"\w+", word)),
+        ("'हिंदी'.isalpha()", word.isalpha()),
+        ("re.fullmatch(r'[A-Za-z ]+', 'प्रिया')", re.fullmatch(r"[A-Za-z ]+", name)),
+        ("'क्षमा'[:2]", "क्षमा"[:2]),
+        ("'हिंदी'[::-1]", word[::-1]),
+    ]
+    print("What ASCII-minded Python does to Indian-script text:\n")
+    for expr, got in rows:
+        print(f"  {expr:<42} -> {got!r}")
+    try:
+        import regex
+        print("\nWith grapheme- and mark-aware code (the `regex` module):\n")
+        fixed = [
+            (r"regex.findall(r'[\p{L}\p{M}\p{N}_]+', 'हिंदी')", regex.findall(r"[\p{L}\p{M}\p{N}_]+", word)),
+            (r"regex.findall(r'\X', 'क्षमा')[:1]", regex.findall(r"\X", "क्षमा")[:1]),
+        ]
+        for expr, got in fixed:
+            print(f"  {expr:<42} -> {got!r}")
+    except ImportError:
+        pass
+    return 0
+
+
+def cmd_fuzz(args) -> int:
+    from . import fuzz
+    module_name, _, attr = args.target.partition(":")
+    if not attr:
+        print("target must be MODULE:FUNCTION", file=sys.stderr)
+        return 2
+    sys.path.insert(0, ".")
+    fn = getattr(importlib.import_module(module_name), attr)
+    check = {"truncate": fuzz.check_truncate, "tokenize": fuzz.check_tokenize, "validate": fuzz.check_validator}[args.kind]
+    problems = check(fn)
+    for p in problems:
+        print(p)
+    print(f"\n{len(problems)} problem(s) in {args.target} ({args.kind})", file=sys.stderr)
+    return 1 if problems else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="matra", description="Find code that breaks text written in Indian scripts.")
+    parser.add_argument("--version", action="version", version=f"matra {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("check", help="scan source files")
+    p.add_argument("paths", nargs="*")
+    p.add_argument("--format", choices=["text", "json", "sarif"], default="text")
+    p.add_argument("--select", help="only these rule ids, comma separated")
+    p.add_argument("--ignore", help="skip these rule ids, comma separated")
+    p.add_argument("--min-confidence", choices=["low", "medium", "high"], default="low")
+    p.add_argument("--exit-zero", action="store_true", help="exit 0 even with findings")
+    p.set_defaults(func=cmd_check)
+
+    sub.add_parser("rules", help="list the rules with their evidence").set_defaults(func=cmd_rules)
+    sub.add_parser("demo", help="show the failures live").set_defaults(func=cmd_demo)
+
+    p = sub.add_parser("fuzz", help="run your function on real Indian-script words")
+    p.add_argument("target", help="MODULE:FUNCTION")
+    p.add_argument("--kind", choices=["truncate", "tokenize", "validate"], required=True)
+    p.set_defaults(func=cmd_fuzz)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

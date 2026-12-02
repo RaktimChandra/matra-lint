@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "matra-lint"
+version = "0.1.0"
+description = "Find code that breaks text written in Indian scripts: shattered words, rejected names, split syllables."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Raktim Chandra", email = "raktimchandra26@gmail.com" }]
+keywords = ["unicode", "indic", "hindi", "i18n", "linter", "devanagari", "tamil", "bengali", "grapheme", "sarif"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Text Processing :: Linguistic",
+  "Natural Language :: Hindi",
+  "Natural Language :: Bengali",
+  "Natural Language :: Tamil",
+  "Natural Language :: Telugu",
+]
+dependencies = ["regex>=2023.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+matra = "matra.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/RaktimChandra/matra-lint"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/matra"]
