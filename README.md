@@ -132,6 +132,7 @@ Bugs found with matra or while building its rules, each reported with a failing 
 - [Clipy #985](https://github.com/clipy-recorder/clipy/issues/985) (MAT006): moment captions were cut at a fixed UTF-16 index, ending Hindi narration on a dangling virama (`…रिकॉर्`).
 - [Clipy #987](https://github.com/clipy-recorder/clipy/issues/987) (no rule; found by reading the sentence-end code): transcripts never broke at a danda (`।`), `؟` or `۔`.
 - [Clipy #982](https://github.com/clipy-recorder/clipy/issues/982) (no rule; found by differential fuzzing of the TypeScript and Rust ports): a transcript grouper split `कि` into two segments when the vowel sign arrived as its own token.
+- Frappe [#48837](https://github.com/frappe/frappe/issues/48837) (MAT002): users with Hindi or Tamil names cannot be @-mentioned. [#48838](https://github.com/frappe/frappe/issues/48838) (MAT005): email display names in Indian scripts are erased. [#48839](https://github.com/frappe/frappe/issues/48839) (MAT001, MAT003): search ranking and spelling vocabulary split Hindi words into fragments. [#48840](https://github.com/frappe/frappe/issues/48840) (MAT003): a Custom Field labelled `काम` is saved as `custom_कम` and collides with `कम`.
 - A hotel-booking app's `validate_name` used `^[A-Za-z]+...$`. `matra fuzz --kind validate` showed it rejected all 9 real names in 9 scripts (राकेश, முருகன், সৌরভ, ...).
 
 ## Precision
