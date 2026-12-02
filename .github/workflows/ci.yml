@@ -23,7 +23,7 @@ jobs:
       - run: matra check .
 
   evidence:
-    # Every rule's evidence, measured in node, java, go and rustc.
+    # Every rule's evidence, measured in node, java, go, rustc and dotnet.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +40,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
       - run: rustc --version
       - run: pip install -e '.[test]'
       - run: pytest -q tests/test_evidence_runtimes.py

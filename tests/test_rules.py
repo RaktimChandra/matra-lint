@@ -30,6 +30,7 @@ CASES = [
     ("MAT008", "rs", "let core = word.trim_matches(|c: char| !c.is_alphanumeric());", "let ok = word.chars().any(char::is_alphanumeric);"),
     ("MAT008", "rs", "let end = raw.rfind(|c: char| c.is_alphanumeric());", "let end = raw.rfind(' ');"),
     ("MAT008", "rs", "text.split(|c: char| !c.is_alphanumeric())", "text.split_whitespace()"),
+    ("MAT002", "js", r'const key = mode.replace(/[^\p{L}\p{N}_-]/gu, "");', r'const key = mode.replace(/[^\p{L}\p{M}\p{N}_-]/gu, "");'),
     ("MAT001", "java", r'Pattern p = Pattern.compile("\\w+");', r'Pattern p = Pattern.compile("[\\p{L}\\p{M}\\p{N}_]+");'),
     ("MAT001", "java", r'val words = text.split(Regex("""\W+"""))', r'val parts = path.split("/")'),
     ("MAT001", "java", r'val r = "\\w+".toRegex()', r'val r = "[0-9]+".toRegex()'),
@@ -40,6 +41,10 @@ CASES = [
     ("MAT007", "java", "val r = name.reversed()", "val r = items.reversed()"),
     ("MAT009", "java", "boolean ok = Character.isLetter(c);", "boolean ok = Character.isDigit(c);"),
     ("MAT009", "java", "val ok = name.all { it.isLetter() }", "val ok = pin.all { it.isDigit() }"),
+    ("MAT001", "cs", r'var words = Regex.Matches(title, @"\w+");', r'var words = Regex.Matches(title, @"[\p{L}\p{M}\p{Nd}_]+");'),
+    ("MAT005", "cs", r'if (!Regex.IsMatch(firstName, "^[a-zA-Z ]+$")) return;', r'if (!Regex.IsMatch(pin, "^[0-9]{6}$")) return;'),
+    ("MAT006", "cs", "var s = title.Substring(0, 40);", "var s = items.GetRange(0, 4);"),
+    ("MAT009", "cs", "bool ok = char.IsLetter(c);", "bool ok = char.IsDigit(c);"),
 ]
 
 
@@ -192,3 +197,13 @@ def test_min_confidence_filters_downgraded_findings(tmp_path):
     (tmp_path / "a.py").write_text('ok = re.fullmatch(r"\\w+", column)\nwords = re.findall(r"\\w+", text)\n', encoding="utf-8")
     assert [f.line for f in scan([tmp_path], min_confidence="medium")] == [2]
     assert [f.line for f in scan([tmp_path])] == [1, 2]
+
+
+def test_mat002_leading_strip_is_low():
+    assert confidences(r'.replace(/^[^_a-zA-Z\p{L}]+/u, "")', "js").get("MAT002") == "low"
+
+
+def test_csharp_mark_check_silences_mat009_and_verbatim_strings_are_scanned():
+    ok = "bool ok = char.IsLetter(c) || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.SpacingCombiningMark;"
+    assert "MAT009" not in ids(ok, "cs")
+    assert "MAT001" not in ids(r'var email = new Regex(@"^[\w.]+@[\w.]+$");', "cs")

@@ -16,6 +16,7 @@ EXTENSIONS = {
     ".go": "go",
     ".rs": "rs",
     ".java": "java", ".kt": "java", ".kts": "java",
+    ".cs": "cs",
 }
 
 SKIP_DIRS = {
@@ -27,7 +28,7 @@ CONFIDENCE_ORDER = {"low": 0, "medium": 1, "high": 2}
 
 # `matra: ignore` or `matra: ignore[MAT003, MAT006]` in a comment on the line.
 _IGNORE = re.compile(r"matra:\s*ignore(?:\[([A-Z0-9,\s]+)\])?")
-_COMMENT_START = {"js": "//", "go": "//", "rs": "//", "py": "#", "java": "//"}
+_COMMENT_START = {"js": "//", "go": "//", "rs": "//", "py": "#", "java": "//", "cs": "//"}
 _MAX_BYTES = 2_000_000
 
 

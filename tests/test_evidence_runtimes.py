@@ -1,8 +1,8 @@
 """Every rule's evidence, measured in the runtime it is about.
 
 The Python claims are checked in test_rules.py. These run the JavaScript,
-Java, Go and Rust claims in node, java, go and rustc when they are installed,
-and are skipped otherwise (CI installs all four).
+Java, Go, Rust and C# claims in node, java, go, rustc and dotnet when they are
+installed, and are skipped otherwise (CI installs all five).
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ def test_javascript_claims(tmp_path):
           tamil: "தமிழ்".match(/[\p{L}]+/gu),
           boundary: /\bதமிழ்\b/u.test("தமிழ்"),
           fixed: "हिंदी".match(/[\p{L}\p{M}\p{N}_]+/gu),
+          stripped: "कार्ड".replace(/[^\p{L}\p{N}_-]/gu, ""),
         };
         console.log(JSON.stringify(out));
         """
@@ -55,6 +56,7 @@ def test_javascript_claims(tmp_path):
     assert got["tamil"] == ["தம", "ழ"]  # MAT002
     assert got["boundary"] is False  # MAT001: no \b in a Tamil word
     assert got["fixed"] == ["हिंदी"]  # the suggested fix works
+    assert got["stripped"] == "करड"  # MAT002: a negated class deletes the marks
 
 
 @pytest.mark.skipif(_missing("javac", "java"), reason="JDK not installed")
@@ -125,3 +127,27 @@ def test_rust_claims(tmp_path):
     _run(["rustc", "-O", "e.rs"], tmp_path)
     lines = _run([str(tmp_path / "e")], tmp_path).split()
     assert lines == ["false", "தமிழ", "true"]  # MAT008 x2, MAT006's panic
+
+
+@pytest.mark.skipif(_missing("dotnet"), reason=".NET SDK not installed")
+def test_csharp_claims(tmp_path):
+    (tmp_path / "e.csproj").write_text(
+        '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>'
+        "<TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>"
+        "</PropertyGroup></Project>",
+        encoding="utf-8",
+    )
+    source = textwrap.dedent(
+        r"""
+        using System.Text.RegularExpressions;
+        var w = "\u0939\u093F\u0902\u0926\u0940"; // हिंदी
+        Console.WriteLine(Regex.Matches(w, @"\w+").Count);
+        Console.WriteLine(Regex.Matches(w, @"[\p{L}\p{M}\p{Nd}_]+").Count);
+        Console.WriteLine(char.IsLetter('\u093F'));
+        Console.WriteLine(char.IsLetterOrDigit('\u094D'));
+        """
+    )
+    (tmp_path / "Program.cs").write_text(source, encoding="utf-8")
+    lines = _run(["dotnet", "run", "--nologo"], tmp_path, timeout=600).split()
+    # \w splits the word at the spacing vowel signs; the suggested class keeps it whole.
+    assert lines == ["2", "1", "False", "False"]  # MAT001, its fix, MAT009 x2

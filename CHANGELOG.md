@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- **C#.** MAT001 covers `Regex(...)` and `Regex.Matches/Split/IsMatch(...)`, because .NET's `\w` includes nonspacing marks but not spacing ones like `ि`. MAT009 (renamed `isletter-without-mark`) covers `char.IsLetter` / `IsLetterOrDigit`. MAT005 and MAT006 (`Substring(0, n)`) apply too. The claims are measured with dotnet in CI.
+- **MAT002** also flags a negated class that deletes marks, `replace(/[^\p{L}\p{N}]/gu, "")` (`कार्ड` becomes `करड`). Stripping only at the start of a string (`/^[^\p{L}]+/`) is reported at low confidence, because a word cannot start with a mark.
+- MAT001 no longer treats the `@` of a C# verbatim string as an email pattern.
+- Precision table extended to ERPNext, Frappe HR, Hasgeek Funnel and indic-trans: 23 of 26 findings real across 9,853 files.
+
 ## 0.3.0
 
 - **Java and Kotlin.** MAT001 now covers `Pattern.compile("\\w+")`, `Regex("""\W+""")` and `"\\w+".toRegex()` (ASCII-only `\w` unless `UNICODE_CHARACTER_CLASS` or `(?U)`). The new MAT009 flags `Character.isLetter` / `isLetterOrDigit()` with no mark check. MAT005, MAT006 (`substring(0, n)`, `take(n)`) and MAT007 (`StringBuilder(s).reverse()`, `reversed()`) apply too.

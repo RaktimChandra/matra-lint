@@ -1,6 +1,6 @@
 """Find code that breaks text written in Indian scripts."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 from .rules import RULES  # noqa: E402
 from .scanner import Finding, scan, scan_text  # noqa: E402

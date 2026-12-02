@@ -3,7 +3,7 @@
 The rules. Each one is a pattern of code that breaks text written in Indian
 scripts, with the evidence that it does (measured, not assumed) and the fix.
 
-Languages: js (JavaScript and TypeScript), py, go, rs, java (Java and Kotlin).
+Languages: js (JavaScript and TypeScript), py, go, rs, java (Java and Kotlin), cs (C#).
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ class Rule:
         return self.lang_unless_in_file.get(language, self.unless_in_file)
 
 
-ALL = frozenset({"js", "py", "go", "rs", "java"})
+ALL = frozenset({"js", "py", "go", "rs", "java", "cs"})
 
 # A generic word pattern (one that splits or matches human words, not a fixed
 # token): \w+ or \W+ or \w*, a class of \w with ' or -, or \b next to \w.
@@ -81,13 +81,15 @@ RULES: list[Rule] = [
     Rule(
         id="MAT001",
         name="ascii-word-class",
-        languages=frozenset({"js", "py", "go", "java"}),
+        languages=frozenset({"js", "py", "go", "java", "cs"}),
         pattern=re.compile(
             r"(?:/[^/\n]*" + _GENERIC_WORD + r"[^/\n]*/[a-z]*"  # JS regex literal
             r"|(?:RegExp|re\.\w+|regexp\.\w+|regex\.\w+)\s*\([^)\n]*" + _GENERIC_WORD + r")"
         ),
         # An address, handle or file-format pattern is ASCII by design.
-        unless_line=re.compile(r"@|https?:|\\.\w{2,4}\b|<\\?/?"),
+        # Email, URL, file-extension and markup patterns are not about words.
+        # (An @ that starts a C# verbatim string, @"...", does not count.)
+        unless_line=re.compile(r"@(?!\$?\")|https?:|\\.\w{2,4}\b|<\\?/?"),
         confidence="medium",
         message=r"\w and \b do not count Indian-script vowel signs as word characters, so words are shattered or never matched.",
         evidence=(
@@ -99,6 +101,7 @@ RULES: list[Rule] = [
             "js": r"Use /[\p{L}\p{M}\p{N}_]+/u, and (?<![\p{L}\p{M}\p{N}_]) instead of \b.",
             "go": r"Use [\p{L}\p{M}\p{N}_]+ instead of \w (RE2 supports \p classes).",
             "java": r"Compile with Pattern.UNICODE_CHARACTER_CLASS (or start the pattern with (?U), which also works in Kotlin).",
+            "cs": r"Use [\p{L}\p{M}\p{Nd}_]+ instead of \w: .NET's \w includes nonspacing marks (Mn) but not spacing ones (Mc), such as the vowel sign ि.",
         },
         # Java and Kotlin patterns are string literals passed to the regex API;
         # \w is ASCII-only unless UNICODE_CHARACTER_CLASS or (?U) is used.
@@ -107,6 +110,10 @@ RULES: list[Rule] = [
                 r"(?:Pattern\.(?:compile|matches)|\.(?:matches|split|replaceAll|replaceFirst)|\bRegex|\.toRegex)\s*\(?\s*"
                 r'(?:"[^"\n]*' + _GENERIC_WORD + r'|"""[^\n]*' + _GENERIC_WORD + r")"
                 r'|"[^"\n]*' + _GENERIC_WORD + r'[^"\n]*"\s*\.toRegex\('
+            ),
+            # C#: Regex(...) / Regex.Matches(s, ...) with a verbatim or normal string.
+            "cs": re.compile(
+                r"\bRegex(?:\.\w+)?\s*\((?:[^()\n]*,\s*)?\$?@?\$?\"[^\"\n]*" + _GENERIC_WORD
             ),
         },
         lang_unless_in_file={"java": re.compile(r"UNICODE_CHARACTER_CLASS|\(\?[a-zA-Z]*U")},
@@ -130,9 +137,15 @@ RULES: list[Rule] = [
         languages=ALL,
         pattern=re.compile(
             r"\[[^\]\n]*\\\\?p\{(?:L|Letter|Lo|Lu|Ll)\}(?![^\]\n]*\\\\?p\{(?:M|Mark|Mn|Mc)\})[^\]\n]*\][+*]"
+            # A negated class strips what is not a letter, marks included:
+            # "कार्ड".replace(/[^\p{L}\p{N}]/gu, "") == "करड".
+            r"|\[\^[^\]\n]*\\\\?p\{(?:L|Letter|Lo|Lu|Ll)\}(?![^\]\n]*\\\\?p\{(?:M|Mark|Mn|Mc)\})[^\]\n]*\]"
         ),
+        # Stripping only at the start (/^[^\p{L}]+/) is safe: a word cannot
+        # start with a mark.
+        downgrade_if=re.compile(r"\^\[\^"),
         confidence="high",
-        message=r"A run of \p{L} stops at every vowel sign (\p{M}), so one word becomes several.",
+        message=r"A run of \p{L} stops at every vowel sign (\p{M}), and a negated [^\p{L}] class deletes them, so words are split or mangled.",
         evidence="JavaScript: 'हिंदी'.match(/[\\p{L}]+/gu) == ['ह', 'द']; 'தமிழ்' gives ['தம', 'ழ'].",
         fix={lang: r"Add \p{M} to the class: [\p{L}\p{M}...]+." for lang in ALL},
         tags=("regex",),
@@ -204,6 +217,7 @@ RULES: list[Rule] = [
             "go": "Cut at grapheme clusters (github.com/rivo/uniseg), never with s[:n] on a string.",
             "rs": "Cut at grapheme clusters with unicode-segmentation: s.graphemes(true).take(n).collect::<String>().",
             "java": "Cut at grapheme clusters with java.text.BreakIterator.getCharacterInstance() (ICU4J's is more current).",
+            "cs": "Cut at text elements: System.Globalization.StringInfo (LengthInTextElements, SubstringByTextElements).",
         },
         tags=("truncation",),
     ),
@@ -245,13 +259,18 @@ RULES: list[Rule] = [
     ),
     Rule(
         id="MAT009",
-        name="jvm-isletter-without-mark",
-        languages=frozenset({"java"}),
+        name="isletter-without-mark",
+        languages=frozenset({"java", "cs"}),
         pattern=re.compile(r"Character\.isLetter(?:OrDigit)?\b|\.isLetter(?:OrDigit)?\(\)|::isLetter(?:OrDigit)?\b"),
         confidence="medium",
         message="Character.isLetter is false for vowel signs and viramas, so a word split or validated with it breaks Indian-script words.",
-        evidence="Java: Character.isLetter('\u093F') (the vowel sign ि) and Character.isLetterOrDigit('\u094D') (the virama) are both false.",
-        fix={"java": "Count marks as part of a word: Character.isLetter(c) || Character.getType(c) == Character.NON_SPACING_MARK || ... == Character.COMBINING_SPACING_MARK (Kotlin: c.category in setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK))."},
+        evidence="Java: Character.isLetter('\u093F') (the vowel sign ि) and Character.isLetterOrDigit('\u094D') (the virama) are both false; so are C#'s char.IsLetter and char.IsLetterOrDigit.",
+        fix={
+            "java": "Count marks as part of a word: Character.isLetter(c) || Character.getType(c) == Character.NON_SPACING_MARK || ... == Character.COMBINING_SPACING_MARK (Kotlin: c.category in setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK)).",
+            "cs": "Count marks as part of a word: char.IsLetter(c) || CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark.",
+        },
+        lang_pattern={"cs": re.compile(r"\b[cC]har\.IsLetter(?:OrDigit)?\b")},
+        lang_unless_in_file={"cs": re.compile(r"NonSpacingMark|SpacingCombiningMark|EnclosingMark|\\p\{M")},
         unless_in_file=re.compile(r"NON_SPACING_MARK|COMBINING_SPACING_MARK|ENCLOSING_MARK|\\p\{M|isMark"),
         tags=("validation", "tokenize"),
     ),

@@ -4,7 +4,7 @@
 
 Most text code is written and tested in English. Run it on Hindi, Bengali, Tamil or any of India's scripts and it fails quietly: words fall apart, real names are rejected, and truncated text ends in half a syllable. The cause is almost always the same. Indian scripts write vowels as **combining marks** (matras) attached to consonants, and ASCII-minded code does not count those marks as letters.
 
-`matra` finds that code in JavaScript/TypeScript, Python, Go, Rust, Java and Kotlin, shows the word it breaks, and gives the fix. `matra fuzz` then proves it by running your own functions on real words in 11 scripts. Every claim a rule makes is measured by the test suite in the runtime it is about: Python, node, java, go and rustc.
+`matra` finds that code in JavaScript/TypeScript, Python, Go, Rust, Java, Kotlin and C#, shows the word it breaks, and gives the fix. `matra fuzz` then proves it by running your own functions on real words in 11 scripts. Every claim a rule makes is measured by the test suite in the runtime it is about: Python, node, java, go, rustc and dotnet.
 
 ```
 $ matra demo
@@ -80,9 +80,9 @@ Every rule's evidence is checked by the test suite against the real runtime, not
 | MAT006 truncation-splits-syllables | all | low | `title.slice(0, n)`, `text[:n]`, `&name[..n]` | `'क्षमा'[:2] == 'क्'`; in Rust a byte cut can panic |
 | MAT007 per-character-reversal | all | low | `s[::-1]`, `.split('').reverse()` | `'हिंदी'[::-1]` starts with an orphan vowel sign |
 | MAT008 alphanumeric-word-edge-drops-marks | Rust | medium | `trim_matches(\|c\| !c.is_alphanumeric())`, `rfind(...)`, `.rev().find(...)` | `"தமிழ்"` trims to `"தமிழ"`: the pulli is not alphanumeric |
-| MAT009 jvm-isletter-without-mark | Java, Kotlin | medium | `Character.isLetter`, `isLetterOrDigit()` with no mark check in the file | `Character.isLetter('ि')` is false |
+| MAT009 isletter-without-mark | Java, Kotlin, C# | medium | `Character.isLetter`, `isLetterOrDigit()`, `char.IsLetter` with no mark check in the file | `Character.isLetter('ि')` and `char.IsLetter('ि')` are false |
 
-MAT001 also covers Java and Kotlin, where `\w` is ASCII-only unless the pattern uses `Pattern.UNICODE_CHARACTER_CLASS` or `(?U)`: `Pattern.compile("\\w+")` finds no word in `हिंदी`. Rust's `\w` already includes marks, so MAT001 skips Rust.
+MAT001 also covers Java and Kotlin, where `\w` is ASCII-only unless the pattern uses `Pattern.UNICODE_CHARACTER_CLASS` or `(?U)`: `Pattern.compile("\\w+")` finds no word in `हिंदी`. In C#, .NET's `\w` includes nonspacing marks but not spacing ones, so `Regex.Matches("हिंदी", @"\w+")` finds two pieces; MAT001 covers `Regex(...)` and `Regex.Matches/Split/IsMatch(...)` too. Rust's `\w` already includes marks, so MAT001 skips Rust.
 
 ## Fuzz your own functions
 
@@ -140,12 +140,15 @@ Measured by hand-labelling every `--min-confidence medium` finding on real code 
 
 | Codebase | Files scanned | Findings | True positives | Time |
 | --- | ---: | ---: | ---: | ---: |
-| Clipy (Rust, TypeScript) | 399 | 12 | 12 | 0.3 s |
+| Clipy (Rust, TypeScript) | 399 | 13 | 13 | 0.3 s |
 | Frappe (Python, JavaScript) | 3,708 | 10 | 7 | 2.6 s |
-| indic_nlp_library, IndicTrans2 | 72 | 0 | — | 0.3 s |
-| **Total** | 4,179 | 22 | 19 (86%) | |
+| ERPNext (Python, JavaScript) | 4,045 | 1 | 1 | 1.2 s |
+| Frappe HR | 970 | 0 | — | 0.2 s |
+| Hasgeek Funnel (Python) | 642 | 2 | 2 | 0.2 s |
+| indic_nlp_library, IndicTrans2, indic-trans | 89 | 0 | — | 0.4 s |
+| **Total** | 9,853 | 26 | 23 (88%) | |
 
-The three false positives match IMAP flags and SQL keywords with `\w+`, and build an identifier with `isalnum()`. Each line that taught a heuristic is a regression test in `tests/test_rules.py`.
+The three false positives match IMAP flags and SQL keywords with `\w+`, and build an identifier with `isalnum()`. One Clipy finding is in test code. The ERPNext one mangles payment-mode keys consistently (`कार्ड` becomes `करड`), so it matters only when two modes differ by a vowel sign. Each line that taught a heuristic is a regression test in `tests/test_rules.py`.
 
 ## Limits
 

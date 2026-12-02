@@ -3,5 +3,5 @@
   description: Find code that breaks text written in Indian scripts.
   entry: matra check
   language: python
-  types_or: [python, javascript, jsx, ts, tsx, go, rust, java, kotlin]
+  types_or: [python, javascript, jsx, ts, tsx, go, rust, java, kotlin, c#]
   args: [--min-confidence, medium]
