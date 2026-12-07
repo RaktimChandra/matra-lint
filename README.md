@@ -19,6 +19,8 @@ What ASCII-minded Python does to Indian-script text:
 
 None of these is exotic. `'हिंदी'.isalpha()` is `False`, and so is `isalpha()` for every word with a vowel sign in Tamil, Bengali, Telugu, Punjabi and the rest. So a name check built on it rejects every name written in an Indian script. In JavaScript, `/\w+/u` matches nothing at all in `'हिंदी'`, and `\b` finds no word boundary in `'தமிழ்'`.
 
+Read more: [Your code works in English. Here's how it breaks Hindi, Tamil and Bengali — and a linter that finds it](https://medium.com/@raktimchandra26/your-code-works-in-english-heres-how-it-breaks-hindi-tamil-and-bengali-4f186aab2623) (Medium).
+
 ## Install
 
 ```
